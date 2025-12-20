@@ -1,10 +1,13 @@
 import pygame
 import socket
+import json
 
 address = ("127.0.0.1", 60321)
 try:
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.connect(address)
+    identifier = s.recv(16)
+    print(identifier)
 except ConnectionRefusedError:
     raise ConnectionRefusedError("Error connecting to the server")
 
@@ -13,22 +16,24 @@ screen = pygame.display.set_mode(tuple(map(lambda x:x//1.5,pygame.display.get_de
 clock = pygame.time.Clock()
 running = True
 pos = pygame.Vector2(x=screen.get_width()//2, y=screen.get_height()//2)
+otherpos = {}
+
 while running:
-    s.send(int(pos.x).to_bytes(100))
-    s.send(int(pos.y).to_bytes(100))
+    s.sendall(bytes(f"{pos.x} {pos.y},","utf-8"))
 
     for event in pygame.event.get():
         if event.type == pygame.QUIT:
             running = False
-
     screen.fill("black")
-    players = s.recv(10)
-    for _ in range(int.from_bytes(players)-1):
-        posx = s.recv(100)
-        posy = s.recv(100)
-        posx = int.from_bytes(posx)
-        posy = int.from_bytes(posy)
-        pygame.draw.circle(screen, pygame.Color(0,255,0),(posx, posy),20)
+
+    buffer = s.recv(1024)
+    if buffer:
+        otherpos = json.loads(buffer.decode())
+        print(otherpos)
+    
+    for k, v in otherpos.items():
+        pygame.draw.circle(screen, pygame.Color(0,255,0),tuple(map(float,v)), 20)
+
     pygame.draw.circle(screen, pygame.Color(255,0,0),pos, 20)
 
     keys = pygame.key.get_pressed()
@@ -44,10 +49,10 @@ while running:
     if keys[pygame.K_RIGHT] or keys[pygame.K_d]:
         pos.x += 1
         pos.x %= screen.get_width()
-    
+
     pygame.display.flip()
 
-    clock.tick(240)
+    clock.tick_busy_loop(60)
 
 s.close()
 pygame.quit()

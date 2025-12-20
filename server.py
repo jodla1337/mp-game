@@ -1,76 +1,50 @@
 import socket
 import threading
 import time
+import uuid
+import json
 
-class Position:
+class Point:
     def __init__(self, x, y, port):
         self.x = x
         self.y = y
-        self.port = port
-
-class Sock:
-    def __init__(self, sock, port):
-        self.sock = sock
-        self.port = port
 
 port = 60321
-ip = "127.0.0.1"
-sockets = []
-
+ip = "127.0.0.1" #loopback interface, change to expose
+userdata = {}
 def conns():
-    global sockets
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind((ip, 60321))
+        s.bind((ip, port))
+        s.listen()
         while True:
-            s.listen()
             sock, addr = s.accept()
-            print(addr)
-            sockets.append(Sock(sock, addr[1]))
+            identifier = uuid.uuid4()
+            sock.send(identifier.bytes)
+            connwrapperT = threading.Thread(target=lambda:connwrapper(sock, identifier.__str__()))
+            connwrapperT.start()
 
-def loop():
-    global sockets
+def connwrapper(s : socket.socket, identifier : str):
+    connT = threading.Thread(target=lambda:conn(s, identifier))
+    connT.start()
+    connT.join()
+    
+    s.close()
+    global userdata
+    if identifier in userdata: 
+        userdata.pop(identifier)
+
+def conn(s : socket.socket, identifier : str):
+    global userdata
     while True:
-        if not sockets:
-            time.sleep(0.5)
-            continue
-        for x in sockets:
-            print(x.sock)
-        tempsockets = sockets[:]
-        print(tempsockets)
-
-        closed = []
-        positions = []
-        for i, s in enumerate(tempsockets):
-            print("here")
-            posx = s.sock.recv(100)
-            posy = s.sock.recv(100)
-            print("there")
-            print(posx, posy)
-
-            if not posx and not posy:
-                closed.append(i)
-                s.sock.close()
-                continue
-
-            positions.append(Position(posx, posy, s.port))
-
-        for i, s in enumerate(tempsockets):
-            # number of players meaning how many players to .recv
-            if i in closed: continue
-            s.sock.send(len(positions).to_bytes(10))
-            for pos in positions:
-                # if its not own position do not send
-                if pos.port != s.port:
-                    s.sock.send(pos.x)
-                    s.sock.send(pos.y)
-
-        if closed:
-            sockets = [s for i, s in enumerate(sockets) if i not in closed]
+        time.sleep(0.005)
+        pos = s.recv(1024)
+        pos = pos.decode()
+        if pos and "," in pos:
+            lastpos = pos.split(",")[-2]
+            point = userdata.setdefault(identifier, [None, None])
+            point[0] = lastpos.split(" ")[0]
+            point[1] = lastpos.split(" ")[1]
+        s.send(json.dumps(userdata).encode())
 
 if __name__ == "__main__":
-    connsT = threading.Thread(target = conns)   
-    loopT = threading.Thread(target = loop)    
-    connsT.start()  
-    loopT.start()
-    connsT.join()
-    loopT.join()
+    conns()
