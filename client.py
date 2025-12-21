@@ -6,8 +6,8 @@ address = ("127.0.0.1", 60321)
 try:
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.connect(address)
-    identifier = s.recv(16)
-    print(identifier)
+    identifier = s.recv(1024)
+    identifier = identifier.decode()
 except ConnectionRefusedError:
     raise ConnectionRefusedError("Error connecting to the server")
 
@@ -29,9 +29,9 @@ while running:
     buffer = s.recv(1024)
     if buffer:
         otherpos = json.loads(buffer.decode())
-        print(otherpos)
     
     for k, v in otherpos.items():
+        if k == identifier: continue
         pygame.draw.circle(screen, pygame.Color(0,255,0),tuple(map(float,v)), 20)
 
     pygame.draw.circle(screen, pygame.Color(255,0,0),pos, 20)
